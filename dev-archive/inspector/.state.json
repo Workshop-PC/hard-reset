@@ -1,0 +1,15 @@
+{
+ "seen": [
+  "dev-archive/hrvr/build.sh",
+  "dev-archive/hrvr/src/hrvr.h",
+  "dev-archive/hrvr/src/hrvr_dxgi.cpp",
+  "dev-archive/hrvr/src/hrvr_frame.cpp",
+  "dev-archive/hrvr/src/hrvr_main.cpp",
+  "dev-archive/hrvr/src/hrvr_win.cpp",
+  "dev-archive/hrvr/src/hrvr_xr.cpp",
+  "dev-archive/tools/postkey.py",
+  "dev-archive/tools/scrub_home.py"
+ ],
+ "next_id": 4,
+ "current_session": "1801aaa8-4c6e-4fd7-b25f-4f6f71f41abc"
+}
