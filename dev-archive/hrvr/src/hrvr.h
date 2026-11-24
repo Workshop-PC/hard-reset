@@ -35,5 +35,15 @@ void  xr_submit_eye(int eye, ID3D11DeviceContext* ctx, ID3D11Texture2D* src);
 // Ends the frame (projection layer with both eyes). Safe to call when begin returned false.
 void  xr_end_frame();
 void  xr_shutdown();
+// The pose and FOV this frame's picture for that eye was rendered with (stereo); default: the located view.
+void  xr_set_submit_view(int eye, const XrEyeView& v);
 // The newest pair of eye views the XR thread located (hrvr_frame.cpp). False until the first one.
 bool  hrvr_latest_views(XrEyeView out[2]);
+
+// ---- true stereo (hrvr_stereo.cpp) ----
+bool stereo_install();                            // at attach: eye patch, camera hook, per-eye RenderCameraView
+void stereo_capture_commit(int eye);              // inside stereo_capture_eye, after the copy, under the mutex
+bool stereo_views_for_submit(XrEyeView out[2]);   // XR thread: views of the newest committed eye pictures
+bool stereo_took_frame();                         // render thread at Present: this frame's eyes were captured
+void stereo_recenter();
+void stereo_capture_eye(int eye, ID3D11Texture2D* src);   // hrvr_frame.cpp: render thread, game context

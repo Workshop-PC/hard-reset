@@ -27,18 +27,43 @@ def newest_pid():
     return int(out) if out else 0
 
 
-def game_window(pid):
+def window_of(pid, cls_name):
     found = []
 
     @ctypes.WINFUNCTYPE(ctypes.c_bool, w.HWND, w.LPARAM)
     def cb(h, _):
         p = w.DWORD(); u.GetWindowThreadProcessId(h, ctypes.byref(p))
         cls = ctypes.create_unicode_buffer(64); u.GetClassNameW(h, cls, 64)
-        if p.value == pid and cls.value == "Hog Class":
+        if p.value == pid and cls.value == cls_name:
             found.append(h)
         return True
     u.EnumWindows(cb, 0)
     return found[0] if found else 0
+
+
+PW_RENDERFULLCONTENT = 2   # PrintWindow flag: ask DWM for the composed picture (works for D3D windows on Windows 10)
+
+
+def print_window(h, width, height):
+    """The window's own picture through PrintWindow, so another window on top of it does not matter."""
+    from PIL import Image
+    g = ctypes.windll.gdi32
+    hdc = u.GetWindowDC(h); mdc = g.CreateCompatibleDC(hdc); bmp = g.CreateCompatibleBitmap(hdc, width, height)
+    g.SelectObject(mdc, bmp)
+    ok = u.PrintWindow(h, mdc, PW_RENDERFULLCONTENT)
+    buf = ctypes.create_string_buffer(width * height * 4)
+    class BIH(ctypes.Structure):
+        _fields_ = [("biSize", w.DWORD), ("biWidth", w.LONG), ("biHeight", w.LONG), ("biPlanes", w.WORD),
+                    ("biBitCount", w.WORD), ("biCompression", w.DWORD), ("biSizeImage", w.DWORD),
+                    ("biXPelsPerMeter", w.LONG), ("biYPelsPerMeter", w.LONG), ("biClrUsed", w.DWORD), ("biClrImportant", w.DWORD)]
+    bi = BIH(ctypes.sizeof(BIH), width, -height, 1, 32, 0, 0, 0, 0, 0, 0)
+    g.GetDIBits(mdc, bmp, 0, height, buf, ctypes.byref(bi), 0)
+    g.DeleteObject(bmp); g.DeleteDC(mdc); u.ReleaseDC(h, hdc)
+    return Image.frombuffer("RGB", (width, height), buf, "raw", "BGRX", 0, 1) if ok else None
+
+
+def game_window(pid):
+    return window_of(pid, "Hog Class")
 
 
 def main():
@@ -49,6 +74,15 @@ def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "keys"
     if cmd == "pid":
         print(pid); return
+    if cmd in ("shot", "gameshot"):   # shot OUT.png: the simulator preview; gameshot OUT.png: the game window
+        from PIL import ImageGrab
+        h = window_of(pid, "OpenXR Simulator") if cmd == "shot" else hwnd
+        r = w.RECT(); u.GetWindowRect(h, ctypes.byref(r))
+        img = print_window(h, r.right - r.left, r.bottom - r.top)   # the window's own picture, even when covered
+        if img is None:
+            img = ImageGrab.grab(bbox=(r.left, r.top, r.right, r.bottom))   # fallback: whatever is on screen there
+        img.save(sys.argv[2])
+        print("saved", sys.argv[2]); return
     if cmd == "size":
         r = w.RECT(); u.GetClientRect(hwnd, ctypes.byref(r)); print(f"pid {pid} client {r.right}x{r.bottom}"); return
     for k in sys.argv[2:]:

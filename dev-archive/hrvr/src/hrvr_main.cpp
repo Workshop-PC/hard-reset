@@ -2,6 +2,8 @@
 #include "hrvr.h"
 #include <stdio.h>
 #include <stdarg.h>
+#define JITTERLOG_IMPLEMENTATION
+#include "begone/jitterlog.h"   // BeG0nE Camera Jitter recorder (PROTOCOL 18): writes only while VR is on
 
 static char g_dir[MAX_PATH];
 static char g_ini[MAX_PATH];
@@ -56,6 +58,7 @@ extern "C" void hrvr_on_attach(HINSTANCE self) {
     hrvr_log("=== hrvr attached, PID %lu ===", GetCurrentProcessId());
     if (cfg_int("dpi_aware", 1)) make_dpi_aware();
     hrvr_window_install();
+    if (cfg_int("vr", 1) && cfg_int("stereo", 1)) stereo_install();
     // The OpenXR loader reads XR_RUNTIME_JSON when the instance is made; an ini value points one game at a
     // runtime (the OpenXR Simulator) without changing the PC-wide active runtime.
     char raw[MAX_PATH], rt[MAX_PATH]; cfg_str("runtime_json", "", raw, sizeof raw);

@@ -1,11 +1,13 @@
-// hrvr_xr.cpp: the OpenXR session on the game's own D3D11 device: one swapchain per eye, one projection
-// layer per frame. The loader is hrvr\openxr_loader.dll, loaded at run time.
+// hrvr_xr.cpp: the OpenXR session on a D3D11 device of our own (see hrvr_frame.cpp): one swapchain per eye,
+// one projection layer per frame. The loader is hrvr\openxr_loader.dll, loaded at run time.
 #include "hrvr.h"
 #define XR_USE_GRAPHICS_API_D3D11
 #define XR_USE_PLATFORM_WIN32
 #define XR_NO_PROTOTYPES
 #include <openxr/openxr.h>
 #include <openxr/openxr_platform.h>
+#include <ctype.h>
+#include "begone/jitterlog.h"
 
 #define XRF(name) static PFN_##name name = NULL
 XRF(xrGetInstanceProcAddr); XRF(xrCreateInstance); XRF(xrDestroyInstance); XRF(xrGetSystem);
@@ -25,6 +27,8 @@ struct Eye { XrSwapchain sc; ID3D11Texture2D* img[8]; uint32_t n; int w, h; };
 static Eye g_eye[2];
 static XrFrameState g_fs;
 static XrView g_views[2];
+static XrView g_submit[2];          // what each eye's picture was rendered with (stereo), else the located view
+static bool g_submit_set[2];
 static bool g_in_frame = false, g_render = false;
 static bool g_submitted[2];
 static int g_dbg = 0;   // step lines for the first frames, to see which call blocks
@@ -107,6 +111,12 @@ bool xr_start(ID3D11Device** out_dev, int eye_w, int eye_h, DXGI_FORMAT fmt) {
     xrGetInstanceProperties(g_inst, &ip);
     hrvr_log("OpenXR runtime: %s %u.%u.%u", ip.runtimeName, XR_VERSION_MAJOR(ip.runtimeVersion),
              XR_VERSION_MINOR(ip.runtimeVersion), XR_VERSION_PATCH(ip.runtimeVersion));
+    {   // jitter recorder: "openxr-<runtime name>", spaces as dashes ("sim" in it marks the simulator)
+        char rn[96] = "openxr-"; size_t k = 7;
+        for (const char* c = ip.runtimeName; *c && k < sizeof rn - 1; c++) rn[k++] = (*c == ' ') ? '-' : (char)tolower((unsigned char)*c);
+        rn[k] = 0;
+        jl_init("hard-reset-vr", rn);
+    }
     XrSystemGetInfo sg = { XR_TYPE_SYSTEM_GET_INFO }; sg.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
     if (!ok(xrGetSystem(g_inst, &sg, &g_sys), "xrGetSystem")) return false;
     XrGraphicsRequirementsD3D11KHR req = { XR_TYPE_GRAPHICS_REQUIREMENTS_D3D11_KHR };
@@ -154,7 +164,9 @@ static void poll() {
                 XrSessionBeginInfo bi = { XR_TYPE_SESSION_BEGIN_INFO };
                 bi.primaryViewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
                 g_running = ok(xrBeginSession(g_sess, &bi), "xrBeginSession");
+                if (g_running) jl_vr_on();
             } else if (g_state == XR_SESSION_STATE_STOPPING) {
+                jl_vr_off();
                 xrEndSession(g_sess); g_running = false;
             }
         }
@@ -194,6 +206,11 @@ bool xr_begin_frame(XrEyeView out[2]) {
         out[e].fov[0] = g_views[e].fov.angleLeft; out[e].fov[1] = g_views[e].fov.angleRight;
         out[e].fov[2] = g_views[e].fov.angleUp;   out[e].fov[3] = g_views[e].fov.angleDown;
     }
+    {   // jitter recorder: the pose READ from the runtime (left eye orientation, eye midpoint)
+        const XrPosef& a = g_views[0].pose; const XrPosef& b = g_views[1].pose;
+        jl_pose_q(a.orientation.x, a.orientation.y, a.orientation.z, a.orientation.w,
+                  0.5f * (a.position.x + b.position.x), 0.5f * (a.position.y + b.position.y), 0.5f * (a.position.z + b.position.z));
+    }
     g_render = true;
     return true;
 }
@@ -228,7 +245,8 @@ void xr_end_frame() {
     if (g_render && g_submitted[0] && g_submitted[1]) {
         for (int e = 0; e < 2; e++) {
             pv[e] = { XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW };
-            pv[e].pose = g_views[e].pose; pv[e].fov = g_views[e].fov;
+            const XrView& sv = g_submit_set[e] ? g_submit[e] : g_views[e];
+            pv[e].pose = sv.pose; pv[e].fov = sv.fov;
             pv[e].subImage.swapchain = g_eye[e].sc;
             pv[e].subImage.imageRect.extent = { g_eye[e].w, g_eye[e].h };
         }
@@ -237,9 +255,20 @@ void xr_end_frame() {
     }
     STEP("xrEndFrame ...");
     ok(xrEndFrame(g_sess, &ei), "xrEndFrame");
+    if (ei.layerCount) jl_present();   // jitter recorder: a picture went out
     STEP("frame done");
     g_dbg++;
     g_render = false;
+    g_submit_set[0] = g_submit_set[1] = false;
+}
+
+void xr_set_submit_view(int eye, const XrEyeView& v) {
+    if (eye < 0 || eye > 1) return;
+    XrView& o = g_submit[eye];
+    o.pose.position = { v.pos[0], v.pos[1], v.pos[2] };
+    o.pose.orientation = { v.quat[0], v.quat[1], v.quat[2], v.quat[3] };
+    o.fov = { v.fov[0], v.fov[1], v.fov[2], v.fov[3] };
+    g_submit_set[eye] = true;
 }
 
 void xr_shutdown() {

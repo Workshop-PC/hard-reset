@@ -21,6 +21,12 @@ static ID3D11Device* g_xdev = NULL;          // ours (XR thread only)
 static ID3D11DeviceContext* g_xctx = NULL;
 struct Shared { ID3D11Texture2D* g; IDXGIKeyedMutex* gkm; ID3D11Texture2D* x; IDXGIKeyedMutex* xkm; };
 static Shared g_eye[2];
+// The XR thread's own last good copy of each eye, with the view it was rendered with. Submitting from these
+// means a busy shared texture never drops the projection layer (a black flash) for a frame.
+static ID3D11Texture2D* g_last[2] = { NULL, NULL };
+static XrEyeView g_last_view[2];
+static bool g_last_has_view[2] = { false, false };
+static bool g_last_ok[2] = { false, false };
 static volatile LONG g_ready = 0;            // 1 once the session and the shared textures exist
 static volatile LONG g_have_picture = 0;
 static bool g_tried = false;
@@ -55,8 +61,23 @@ static bool make_shared(int w, int h, DXGI_FORMAT f) {
         }
         S.x->QueryInterface(__uuidof(IDXGIKeyedMutex), (void**)&S.xkm);
         if (!S.gkm || !S.xkm) { hrvr_log("no keyed mutex"); return false; }
+        D3D11_TEXTURE2D_DESC ld = td; ld.MiscFlags = 0;
+        if (FAILED(g_xdev->CreateTexture2D(&ld, NULL, &g_last[e]))) { hrvr_log("last-good texture failed"); return false; }
     }
     return true;
+}
+
+// Render thread, game context: one eye's finished picture (stereo). Never waits: a busy texture skips this copy.
+void stereo_capture_eye(int eye, ID3D11Texture2D* src) {
+    if (!g_ready || eye < 0 || eye > 1 || !src) return;
+    Shared& S = g_eye[eye];
+    if (S.gkm->AcquireSync(0, 0) != S_OK) { g_skipped++; return; }
+    D3D11_TEXTURE2D_DESC sd, dd; src->GetDesc(&sd); S.g->GetDesc(&dd);
+    D3D11_BOX box = { 0, 0, 0, sd.Width < dd.Width ? sd.Width : dd.Width, sd.Height < dd.Height ? sd.Height : dd.Height, 1 };
+    g_gctx->CopySubresourceRegion(S.g, 0, 0, 0, 0, src, 0, &box);
+    stereo_capture_commit(eye);          // the view goes with the picture, under the same mutex
+    S.gkm->ReleaseSync(0);
+    InterlockedExchange(&g_have_picture, 1);
 }
 
 static void xr_one_frame() {
@@ -70,11 +91,19 @@ static void xr_one_frame() {
         LeaveCriticalSection(&g_view_cs);
         InterlockedExchange(&g_have_views, 1);
         if (g_have_picture)
-            for (int e = 0; e < 2; e++)
+            for (int e = 0; e < 2; e++) {
                 if (g_eye[e].xkm->AcquireSync(0, kXrEyeWaitMs) == S_OK) {   // the game may be writing
-                    xr_submit_eye(e, g_xctx, g_eye[e].x);
+                    g_xctx->CopyResource(g_last[e], g_eye[e].x);
+                    XrEyeView sv[2];
+                    g_last_has_view[e] = stereo_views_for_submit(sv);   // under the mutex: matches the picture
+                    if (g_last_has_view[e]) g_last_view[e] = sv[e];
+                    g_last_ok[e] = true;
                     g_eye[e].xkm->ReleaseSync(0);
                 }
+                if (!g_last_ok[e]) continue;
+                if (g_last_has_view[e]) xr_set_submit_view(e, g_last_view[e]);
+                xr_submit_eye(e, g_xctx, g_last[e]);
+            }
         if (++n % kLogEveryXrFrames == 0)
             hrvr_log("XR frame %u, game frame %u (%u game frames skipped a busy eye): head L(%.3f %.3f %.3f) q(%.3f %.3f %.3f %.3f)",
                      n, g_frames, g_skipped, v[0].pos[0], v[0].pos[1], v[0].pos[2], v[0].quat[0], v[0].quat[1], v[0].quat[2], v[0].quat[3]);
@@ -108,7 +137,9 @@ void hrvr_on_present(IDXGISwapChain* sc) {
         CloseHandle(CreateThread(NULL, 0, xr_thread, &a, 0, NULL));
     }
     if (!g_ready) return;
-    // Stage 1 (mono): the game's finished picture goes to both eyes. Stage 2 copies each eye's own picture.
+    // Stereo: the eyes were already captured inside the render (stereo_capture_eye). Otherwise (no pose yet, stereo
+    // off, a loading screen) the game's finished picture goes to both eyes.
+    if (stereo_took_frame()) return;
     ID3D11Texture2D* bb = NULL;
     if (FAILED(sc->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&bb)) || !bb) return;
     // The backbuffer can change size later (vid_restart after a window resize): copy the overlapping part only.
