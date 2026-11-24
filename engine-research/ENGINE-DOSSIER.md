@@ -87,6 +87,13 @@ All offsets, as compile-checked constants: staging `hrvr_stereo_draft/hr_redux_x
   at xrEndFrame. First report (simulator pose sweep): 60 pictures/pose reads a second, but the read pose changed
   only ~8.5 times a second. [measured 2026-11-24, b013; cause INFERRED to be the simulator's sweep, untested]
 
+- **Room-scale and head-aim draft (not run yet):** staging `hrvr_stereo_draft/hrvr_roomscale.cpp` +
+  `hrvr_stereo_v2.cpp`, every hook behind an ini key that defaults off (`player_log`, `vm_fov_fix`,
+  `body_follows_head`, `roomscale`, and their settings). PlayerControl pre-hook (vtable 0x87F0D8 slot 22) sets body
+  yaw/pitch from the head; slot-14 hook adds the head's horizontal step as velocity (the call site passes a stack
+  temporary, so it does not build up); camera rotation built from scratch. Live test order and the exact log lines:
+  `details/2026-11-24-reader-roomscale-draft.md`. [compile-verified 2026-11-24; maths test passes]
+
 ## 6. Dead ends
 
 - **OpenXR on the game's render thread** deadlocks: the simulator's preview window is created on the thread that
