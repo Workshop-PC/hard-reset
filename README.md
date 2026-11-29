@@ -1,5 +1,7 @@
 # hard-reset
 
+**Work in progress.** A VR mod for Hard Reset Redux (the GOG edition). True stereo runs in the OpenXR Simulator; room-scale and head aim are next. Not ready to play, nothing to download or try yet.
+
 | Folder | What it holds | Who edits it |
 | --- | --- | --- |
 | `dev-archive/` | the working source and its full history: code, test logs, evidence | the working sessions (/pd, /lm, /ms) |
