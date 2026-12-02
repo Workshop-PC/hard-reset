@@ -3,7 +3,7 @@
 One line per lead: what it is, where it is (a link), when it was checked, and its status
 (`new` / `tried, worked` / `tried, did not work` / `not for us`). Only /gr edits this file.
 
-Last swept: 2026-11-29 (CHECK-IN, by /gr in /lanes:fullscan); first FULL pass 2026-11-21.
+Last swept: 2026-12-02 (CHECK-IN, by /gr in /lanes:fullscan); before that 2026-11-29 (CHECK-IN); first FULL pass 2026-11-21.
 2026-11-21 note: Assumed Hard Reset Redux (the Steam edition). PCGamingWiki and Nexus refused the reader (403). Every web line is `[reported]`: it is what a published page says, not something we measured.
 
 ## Engine and modding
@@ -35,3 +35,10 @@ VorpX profile; Flat2VR; Luke Ross; a HelixMod Hard Reset post; Geo-11 or 3Dmigot
 
 ## Best first step [hypothesis]
 Confirm the API and bitness from the Redux exe's imports. If it is DX11 x64: 3Dmigoto / Geo-11 for stereo, with the Shadow Warrior 2 fix as a template, then find the camera and FOV in memory for 6DOF.
+
+## Check-in 2026-12-02
+- Dimobox HR Redux: beta32-beta35 all on 2026-12-01 (upgrade terminal for XP, flashlight, small enemies knocked down and getting up, stair stepping reworked against the real floor polygon; beta33/34: HUD anchored to the original weapon points, HUD no longer tilts, subtitles on a fixed screen panel that stays level when the camera turns, terminal panels placed in the world). Still closed source, binaries only (PC, VR, Android zips), still needs an installed copy: read, do not run - https://github.com/Dimobox-official/DimoboxHRRedux/releases - checked 2026-12-02 - new - [reported]. Its HUD choices (weapon-anchored HUD, level subtitle panel) are one reference for the HUD/menus-on-a-layer row; nothing reusable as code - [hypothesis]
+- CORRECTION to "Searched, nothing found (2026-11-21): VorpX profile": the VorpX supported-games list names "Hard Reset" (the original, not Redux), and also the engine siblings "Shadow Warrior [2013]" and "Shadow Warrior 2"; it is a plain name list with no profile details - https://www.vorpx.com/supported-games/ - checked 2026-12-02 - new - [reported]
+- OpenXR Simulator: no commit, release or issue since 2026-11-29 in either repo (webhead2oo9 v1.5.1, elliotttate v1.7.1, last push 2026-11-08), so the GetTickCount64 sweep clock is unchanged - https://github.com/elliotttate/OpenXR-Simulator - checked 2026-12-02 - [reported]
+- MrIkso/HardResetReduxUnpacker unchanged (1.0, 2025-11-06); PCGamingWiki Hard Reset Redux and Road Hog Engine pages unchanged (last edits 2025-12-14 and 2021) - checked 2026-12-02 - [reported]
+- Searched again, nothing found: a Hard Reset / Redux / Shadow Warrior VR mod (web search); GitHub repos updated since 2026-11-28 for "Hard Reset VR", "Shadow Warrior VR", "Road Hog engine", "d3d11 openxr quad layer hud" - checked 2026-12-02 - [reported]. No page tried to give instructions.
